@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:notch-claude}",
+            "name": "Debug NotchClaude",
+            "target": "NotchClaude",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug NotchClaude"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:notch-claude}",
+            "name": "Release NotchClaude",
+            "target": "NotchClaude",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release NotchClaude"
+        }
+    ]
+}
