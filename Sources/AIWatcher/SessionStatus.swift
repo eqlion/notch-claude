@@ -13,9 +13,54 @@ enum NotificationType: String, Codable {
     }
 }
 
-/// Status written by the hook script to ~/.notch-claude/sessions/<session_id>.json
+enum AgentKind: String, Codable, Equatable {
+    case claude
+    case codex
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        self = AgentKind(rawValue: value.lowercased()) ?? .unknown
+    }
+
+    var displayName: String {
+        switch self {
+        case .claude:
+            return "Claude"
+        case .codex:
+            return "Codex"
+        case .unknown:
+            return "AI"
+        }
+    }
+
+    var processNames: [String] {
+        switch self {
+        case .claude:
+            return ["claude"]
+        case .codex:
+            return ["codex"]
+        case .unknown:
+            return ["claude", "codex"]
+        }
+    }
+
+    var processPatterns: [String] {
+        switch self {
+        case .claude:
+            return ["(^|/)claude([[:space:]]|$)"]
+        case .codex:
+            return ["(^|/)codex([[:space:]]|$)"]
+        case .unknown:
+            return ["(^|/)claude([[:space:]]|$)", "(^|/)codex([[:space:]]|$)"]
+        }
+    }
+}
+
+/// Status written by the hook script to ~/.ai-watcher/sessions/<agent>-<session_id>.json
 struct HookStatus: Codable {
     let sessionId: String
+    let agent: AgentKind?
     let cwd: String?
     let timestamp: Double
     let hookEventName: String?
@@ -27,6 +72,7 @@ struct HookStatus: Codable {
 
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
+        case agent
         case cwd
         case timestamp
         case hookEventName = "hook_event_name"
@@ -40,6 +86,8 @@ struct HookStatus: Codable {
 
 struct SessionInfo: Identifiable, Equatable {
     let id: String
+    var agent: AgentKind
+    var statusFile: URL
     var projectPath: String
     var projectName: String
     var sessionSlug: String?
@@ -107,5 +155,19 @@ enum SessionStatus: Equatable {
         default:
             return .unknown
         }
+    }
+}
+
+struct CodexUsageLimits: Equatable {
+    let fiveHour: UsageWindow
+    let weekly: UsageWindow
+}
+
+struct UsageWindow: Equatable {
+    let usedPercent: Double
+    let resetsAt: Date
+
+    var remainingPercent: Double {
+        max(0, 100 - usedPercent)
     }
 }

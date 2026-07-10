@@ -24,7 +24,7 @@ final class NotchController: ObservableObject {
 }
 
 @main
-struct NotchClaudeApp: App {
+struct AIWatcherApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
@@ -130,7 +130,7 @@ struct ExpandedView: View {
             HStack {
                 Image(systemName: "terminal")
                     .foregroundStyle(.white)
-                Text("Claude Code")
+                Text("AI Watcher")
                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.white)
                 Spacer()
@@ -173,6 +173,11 @@ struct ExpandedView: View {
 
             Divider().background(Color.white.opacity(0.1))
 
+            if let usage = monitor.codexUsage {
+                CodexUsageView(usage: usage)
+                Divider().background(Color.white.opacity(0.1))
+            }
+
             HStack {
                 if monitor.needsAttentionCount > 0 {
                     Button("Dismiss All") { monitor.dismissAll() }
@@ -193,6 +198,34 @@ struct ExpandedView: View {
         .onHover { hovering in
             if !hovering { controller.compact() }
         }
+    }
+}
+
+struct CodexUsageView: View {
+    let usage: CodexUsageLimits
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "gauge.with.dots.needle.33percent")
+                .foregroundStyle(.gray)
+
+            usageLabel("5h", window: usage.fiveHour)
+            usageLabel("Week", window: usage.weekly)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private func usageLabel(_ title: String, window: UsageWindow) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(title) \(Int(window.remainingPercent.rounded()))% left")
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.8))
+            Text("resets \(window.resetsAt, style: .relative)")
+                .font(.system(size: 9, design: .monospaced))
+                .foregroundStyle(.gray)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -229,6 +262,15 @@ struct SessionRowView: View {
                     Text(session.statusLabel)
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(session.needsAttention ? .orange : .gray)
+                        .lineLimit(1)
+
+                    Text("·")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.gray)
+
+                    Text(session.agent.displayName)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.gray)
                         .lineLimit(1)
                 }
             }

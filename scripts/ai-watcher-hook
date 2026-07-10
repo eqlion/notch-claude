@@ -1,0 +1,130 @@
+#!/bin/bash
+# Hook script for AI coding agents.
+# Reads JSON from stdin, adds timestamp + event type, writes to ~/.ai-watcher/sessions/<agent>-<session_id>.json
+
+STATUS_DIR="$HOME/.ai-watcher/sessions"
+mkdir -p "$STATUS_DIR"
+
+# Save stdin to a temp file so python can read it (heredocs consume stdin).
+TMPFILE=$(mktemp)
+cat > "$TMPFILE"
+
+/usr/bin/python3 -u -c "
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+
+status_dir = os.path.expanduser(os.path.join('~', '.ai-watcher', 'sessions'))
+
+with open(sys.argv[1]) as f:
+    data = json.load(f)
+
+def process_chain():
+    names = []
+    pid = os.getppid()
+    for _ in range(8):
+        if pid <= 1:
+            break
+        try:
+            name = subprocess.check_output(
+                ['/bin/ps', '-p', str(pid), '-o', 'comm='],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            ).strip()
+            ppid = subprocess.check_output(
+                ['/bin/ps', '-p', str(pid), '-o', 'ppid='],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            ).strip()
+        except Exception:
+            break
+        names.append(os.path.basename(name).lower())
+        try:
+            pid = int(ppid)
+        except ValueError:
+            break
+    return names
+
+def detect_agent():
+    explicit = (data.get('agent') or os.environ.get('AI_WATCHER_AGENT') or '').lower()
+    if explicit in ('claude', 'claude-code'):
+        return 'claude'
+    if explicit == 'codex':
+        return 'codex'
+    env_names = ' '.join(os.environ.keys()).lower()
+    if 'codex' in env_names:
+        return 'codex'
+    if 'claude' in env_names:
+        return 'claude'
+    names = process_chain()
+    if any('codex' in name for name in names):
+        return 'codex'
+    if any('claude' in name for name in names):
+        return 'claude'
+    return 'unknown'
+
+def first_present(*keys):
+    for key in keys:
+        value = data.get(key)
+        if value:
+            return str(value)
+    return ''
+
+agent = detect_agent()
+session_id = first_present('session_id', 'sessionId', 'conversation_id', 'conversationId', 'thread_id', 'threadId')
+if not session_id:
+    stable = '|'.join([
+        agent,
+        first_present('cwd') or os.getcwd(),
+        first_present('transcript_path', 'transcriptPath'),
+    ])
+    session_id = hashlib.sha1(stable.encode()).hexdigest()[:16]
+
+event = first_present('hook_event_name', 'hookEventName', 'event', 'event_name')
+timestamp = time.time()
+
+safe_session_id = ''.join(c if c.isalnum() or c in ('-', '_') else '_' for c in session_id)
+status_file = os.path.join(status_dir, agent + '-' + safe_session_id + '.json')
+
+if event == 'SessionEnd':
+    try:
+        os.remove(status_file)
+    except FileNotFoundError:
+        pass
+    sys.exit(0)
+
+status = {
+    'agent': agent,
+    'session_id': session_id,
+    'cwd': data.get('cwd', ''),
+    'timestamp': timestamp,
+    'hook_event_name': event,
+}
+
+if event == 'Notification':
+    status['notification_type'] = data.get('notification_type', '')
+    status['message'] = data.get('message', '')
+    status['title'] = data.get('title', '')
+    status['status'] = data.get('notification_type', 'unknown')
+elif event == 'Stop':
+    status['status'] = 'idle'
+    status['message'] = None
+elif event in ('PreToolUse', 'ToolCallStart'):
+    status['status'] = 'working'
+    status['tool_name'] = data.get('tool_name') or data.get('toolName') or ''
+    status['message'] = 'Using ' + (status['tool_name'] or 'tool')
+elif event in ('UserPromptSubmit', 'SessionStart'):
+    status['status'] = 'working' if event == 'UserPromptSubmit' else 'idle'
+    status['message'] = None
+else:
+    status['status'] = event.lower() if event else 'unknown'
+
+with open(status_file, 'w') as f:
+    json.dump(status, f)
+" "$TMPFILE" 2>/dev/null
+
+rm -f "$TMPFILE"
+exit 0
