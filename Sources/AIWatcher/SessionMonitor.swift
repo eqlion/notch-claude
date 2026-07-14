@@ -349,12 +349,18 @@ final class SessionMonitor: ObservableObject {
             guard let json = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
                   let payload = json["payload"] as? [String: Any],
                   payload["type"] as? String == "token_count",
-                  let limits = payload["rate_limits"] as? [String: Any],
-                  let primary = usageWindow(from: limits["primary"]),
-                  let secondary = usageWindow(from: limits["secondary"]) else {
+                  let limits = payload["rate_limits"] as? [String: Any] else {
                 continue
             }
-            return CodexUsageLimits(fiveHour: primary, weekly: secondary)
+
+            let windows = [limits["primary"], limits["secondary"]].compactMap(usageWindow)
+            let usage = CodexUsageLimits(
+                fiveHour: windows.first { $0.durationMinutes == 300 },
+                weekly: windows.first { $0.durationMinutes == 10_080 }
+            )
+            if usage.fiveHour != nil || usage.weekly != nil {
+                return usage
+            }
         }
         return nil
     }
@@ -362,12 +368,14 @@ final class SessionMonitor: ObservableObject {
     private func usageWindow(from value: Any?) -> UsageWindow? {
         guard let json = value as? [String: Any],
               let usedPercent = json["used_percent"] as? Double,
-              let resetsAt = json["resets_at"] as? Double else {
+              let resetsAt = json["resets_at"] as? Double,
+              let durationMinutes = json["window_minutes"] as? Int else {
             return nil
         }
         return UsageWindow(
             usedPercent: usedPercent,
-            resetsAt: Date(timeIntervalSince1970: resetsAt)
+            resetsAt: Date(timeIntervalSince1970: resetsAt),
+            durationMinutes: durationMinutes
         )
     }
 

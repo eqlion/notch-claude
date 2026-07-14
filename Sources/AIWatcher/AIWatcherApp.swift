@@ -205,27 +205,41 @@ struct CodexUsageView: View {
     let usage: CodexUsageLimits
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "gauge.with.dots.needle.33percent")
-                .foregroundStyle(.gray)
-
-            usageLabel("5h", window: usage.fiveHour)
-            usageLabel("Week", window: usage.weekly)
+        VStack(alignment: .leading, spacing: 4) {
+            if let fiveHour = usage.fiveHour {
+                usageRow("5h", icon: "clock", window: fiveHour)
+            }
+            if let weekly = usage.weekly {
+                usageRow("Week", icon: "calendar", window: weekly)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }
 
-    private func usageLabel(_ title: String, window: UsageWindow) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private func usageRow(_ title: String, icon: String, window: UsageWindow) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .frame(width: 16)
+                .foregroundStyle(.gray)
+
             Text("\(title) \(Int(window.remainingPercent.rounded()))% left")
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.8))
-            Text("resets \(window.resetsAt, style: .relative)")
-                .font(.system(size: 9, design: .monospaced))
-                .foregroundStyle(.gray)
+
+            Spacer(minLength: 12)
+
+            if window.resetsAt > .now {
+                Text("resets \(window.resetsAt, style: .relative)")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.gray)
+                    .lineLimit(1)
+            } else {
+                Text("resets soon")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.gray)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

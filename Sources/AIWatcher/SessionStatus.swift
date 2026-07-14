@@ -159,13 +159,14 @@ enum SessionStatus: Equatable {
 }
 
 struct CodexUsageLimits: Equatable {
-    let fiveHour: UsageWindow
-    let weekly: UsageWindow
+    let fiveHour: UsageWindow?
+    let weekly: UsageWindow?
 }
 
 struct UsageWindow: Equatable {
     let usedPercent: Double
     let resetsAt: Date
+    let durationMinutes: Int
 
     var remainingPercent: Double {
         max(0, 100 - usedPercent)
