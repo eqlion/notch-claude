@@ -2,7 +2,7 @@
 
 A tiny macOS accessory app that lives in your MacBook's notch and shows the live status of running AI coding-agent sessions.
 
-It currently supports Codex and Claude Code through hook events. At a glance you can see how many sessions are working, which ones need your attention, and which agent they belong to.
+It currently supports Codex and Claude Code through hook events. At a glance you can see how many sessions are working across both agents, which ones need your attention, and how much of your Codex usage allowance remains.
 
 ![status: working / needs attention / idle](https://img.shields.io/badge/status-experimental-orange)
 
@@ -11,6 +11,8 @@ It currently supports Codex and Claude Code through hook events. At a glance you
 - A small hook script (`scripts/ai-watcher-hook`) is invoked by Codex or Claude Code on session events. It writes a per-session status file to `~/.ai-watcher/sessions/<agent>-<session_id>.json`.
 - The app watches that directory via FSEvents and renders the result in the notch using [DynamicNotchKit](https://github.com/MrKai77/DynamicNotchKit).
 - Claude sessions are also enriched from `~/.claude/projects` transcripts when available, so the app can show a better project name and title.
+- Codex sessions are enriched from `~/.codex/session_index.jsonl` and rollout files, with the first user prompt used as a fallback title.
+- The expanded panel shows available Codex 5-hour and weekly usage windows, including the remaining percentage and reset time.
 - The old `scripts/notch-claude-hook` path remains as a compatibility shim for existing Claude Code hook configs.
 
 Status colors:
@@ -20,7 +22,7 @@ Status colors:
 | Orange | Needs your attention |
 | Yellow | Waiting for input    |
 | Blue   | Working              |
-| Gray   | Idle / exited        |
+| Gray   | Unknown / exited     |
 
 ## Requirements
 
@@ -35,9 +37,38 @@ swift build -c release
 .build/release/AIWatcher
 ```
 
-The app runs as an accessory app with no Dock icon or menu-bar item. Quit it from the expanded notch panel.
+The app runs as an accessory app with no Dock icon or menu-bar item. Hover over the notch to expand it, dismiss attention items from their rows, or quit from the footer.
 
-To have it always available, copy the built binary somewhere on your `PATH` or add it to your login items.
+### Start at login
+
+Create `~/Library/LaunchAgents/com.eqlion.aiwatcher.plist` with the absolute path to the release binary:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.eqlion.aiwatcher</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/absolute/path/to/ai-watcher/.build/release/AIWatcher</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <false/>
+</dict>
+</plist>
+```
+
+Then load it:
+
+```bash
+codesign -s - --force .build/release/AIWatcher
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.eqlion.aiwatcher.plist
+launchctl kickstart -k "gui/$(id -u)/com.eqlion.aiwatcher"
+```
 
 ## Setup the hook
 
